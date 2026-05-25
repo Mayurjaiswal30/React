@@ -1,43 +1,233 @@
-import { Component } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
-import { MatCardModule } from '@angular/material/card';
+import { Component, OnInit } from '@angular/core';
+import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
+import { RouterOutlet } from '@angular/router';
+
+import {
+  HttpClient,
+  HttpClientModule
+} from '@angular/common/http';
+
+import {
+  BehaviorSubject
+} from 'rxjs';
+
+interface TeamMember {
+  id: number;
+  name: string;
+  avatar: string;
+}
+
+interface Task {
+  id?: number;
+  title: string;
+  status: 'todo' | 'progress' | 'done';
+  assignedTo?: TeamMember;
+}
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, MatCardModule, FormsModule, MatCardModule, MatButtonModule],   // ✅ ADD HERE
+
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterOutlet,
+    HttpClientModule
+  ],
+
   templateUrl: './app.html',
   styleUrls: ['./app.css']
 })
 
-export class AppComponent {
+export class AppComponent implements OnInit {
 
-  newTask = '';
+  // API URL
+  apiUrl = 'http://localhost:3000/tasks';
 
-  tasks = [
-    { title: 'Learn Angular', status: 'todo' },
-    { title: 'Build UI', status: 'progress' },
-    { title: 'Deploy Project', status: 'done' }
+  // INPUT
+  newTask: string = '';
+
+  // RXJS STATE
+  private tasksSubject = new BehaviorSubject<Task[]>([]);
+
+  // TASK ARRAY
+  tasks: Task[] = [];
+
+  // MOCK TEAM MEMBERS
+  teamMembers: TeamMember[] = [
+
+    {
+      id: 1,
+      name: 'Mayur',
+      avatar: '👨‍💻'
+    },
+
+    {
+      id: 2,
+      name: 'Rahul',
+      avatar: '🧑‍🚀'
+    },
+
+    {
+      id: 3,
+      name: 'Priya',
+      avatar: '👩‍💻'
+    },
+
+    {
+      id: 4,
+      name: 'Aman',
+      avatar: '🧑‍🔧'
+    }
+
   ];
 
+  constructor(private http: HttpClient) {}
+
+  // LOAD TASKS
+  ngOnInit(): void {
+
+    // SUBSCRIBE TO RXJS STATE
+    this.tasksSubject.subscribe(tasks => {
+
+      this.tasks = tasks;
+
+    });
+
+    this.getTasks();
+  }
+
+  // GET TASKS
+  getTasks() {
+
+    this.http.get<Task[]>(this.apiUrl)
+      .subscribe((data) => {
+
+        // UPDATE RXJS STATE
+        this.tasksSubject.next(data);
+
+      });
+  }
+
+  // ADD TASK
   addTask() {
-    if (this.newTask.trim()) {
-      this.tasks.push({
+
+    if (this.newTask.trim() !== '') {
+
+      const newTaskObj: Task = {
+
         title: this.newTask,
         status: 'todo'
-      });
 
-      this.newTask = '';
+      };
+
+      this.http.post<Task>(
+        this.apiUrl,
+        newTaskObj
+      ).subscribe((createdTask) => {
+
+        // LOCAL STATE UPDATE
+        const updatedTasks = [
+
+          ...this.tasksSubject.value,
+          createdTask
+
+        ];
+
+        this.tasksSubject.next(updatedTasks);
+
+        this.newTask = '';
+
+      });
     }
   }
 
-  deleteTask(index: number) {
-    this.tasks.splice(index, 1);
+  // MOVE TASK
+  moveTask(
+    task: Task,
+    newStatus: 'todo' | 'progress' | 'done'
+  ) {
+
+    const updatedTask = {
+
+      ...task,
+      status: newStatus
+
+    };
+
+    this.http.put<Task>(
+      `${this.apiUrl}/${task.id}`,
+      updatedTask
+
+    ).subscribe((response) => {
+
+      const updatedTasks = this.tasksSubject.value.map(t =>
+
+        t.id === task.id
+          ? response
+          : t
+
+      );
+
+      this.tasksSubject.next(updatedTasks);
+
+    });
   }
 
-  moveTask(task: any, status: string) {
-    task.status = status;
+  // DELETE TASK
+  deleteTask(id: number | undefined) {
+
+    this.http.delete(
+      `${this.apiUrl}/${id}`
+
+    ).subscribe(() => {
+
+      const updatedTasks = this.tasksSubject.value.filter(
+        task => task.id !== id
+      );
+
+      this.tasksSubject.next(updatedTasks);
+
+    });
+  }
+
+  // ASSIGN TEAM MEMBER
+  assignMember(
+    task: Task,
+    memberId: string
+  ) {
+
+    const selectedMember = this.teamMembers.find(
+      member => member.id === Number(memberId)
+    );
+
+    if (selectedMember) {
+
+      const updatedTask = {
+
+        ...task,
+        assignedTo: selectedMember
+
+      };
+
+      this.http.put<Task>(
+        `${this.apiUrl}/${task.id}`,
+        updatedTask
+
+      ).subscribe((response) => {
+
+        const updatedTasks = this.tasksSubject.value.map(t =>
+
+          t.id === task.id
+            ? response
+            : t
+
+        );
+
+        this.tasksSubject.next(updatedTasks);
+
+      });
+    }
   }
 }
